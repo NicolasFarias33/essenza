@@ -107,6 +107,8 @@ public class MercadoPagoClient {
         if (ts == null || v1 == null) {
             return false;
         }
+        // No se rechaza por antigüedad: Mercado Pago reintenta durante días y no aclara si vuelve a firmar ni en
+        // qué unidad viene ts. Un aviso repetido no hace daño: el estado del pago siempre se le consulta a ellos.
         String firmado = (dataId == null ? "" : "id:" + dataId.toLowerCase(Locale.ROOT) + ";")
             + (requestId == null ? "" : "request-id:" + requestId + ";")
             + "ts:" + ts + ";";

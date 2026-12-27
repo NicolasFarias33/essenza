@@ -11,7 +11,6 @@ import java.util.Map;
 /** El código de pago identifica al pedido: es al azar y solo lo conoce quien hizo la compra. */
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = "*")
 public class PagoController {
 
     private final PagoService pagos;

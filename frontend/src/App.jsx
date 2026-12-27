@@ -9,9 +9,9 @@ import StickyBar from './components/StickyBar';
 import BenefitsGrid from './components/BenefitsGrid';
 import SidebarCarrito from './components/SidebarCarrito';
 import LoginAdmin from './components/LoginAdmin';
-import { adminFetch, cerrarSesion, haySesion, SESION_VENCIDA } from './api/admin';
+import { adminFetch, cerrarSesion, verificarSesion, SESION_VENCIDA } from './api/admin';
 import { llegoAlTope } from './stock';
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+import { prepararFoto } from './foto';
 
 const ESTADOS_PAGO = {
   APROBADO: { texto: 'Pagado', color: 'bg-success' },
@@ -30,7 +30,7 @@ function Catalogo() {
   }, [cargarProductos]);
 
   return (
-    <div className="min-vh-100 contenido-con-sidebar">
+    <div className={`min-vh-100 ${cart.length > 0 ? 'contenido-con-sidebar' : ''}`}>
       <header className="border-bottom py-3 mb-4" style={{ borderColor: '#222' }}>
         <div className="container d-flex justify-content-between align-items-center">
           <img
@@ -120,14 +120,14 @@ function Catalogo() {
               </div>
             );
           })}
-          <StickyBar whatsappContacto={whatsappContacto} />
+          {/* En el celular, ese lugar lo ocupa el carrito cuando tiene algo */}
+          <div className={cart.length > 0 ? 'd-none d-lg-block' : ''}>
+            <StickyBar whatsappContacto={whatsappContacto} />
+          </div>
         </div>
       </main>
       <SidebarCarrito />
       <BenefitsGrid />
-      <div className="container mt-5 d-lg-none">
-        <Carrito />
-      </div>
       <footer className="text-center pt-4 border-top text-muted small" style={{ paddingBottom: '120px' }}>
         <p className="mb-0">hola@example.com</p>
         <p className="mb-0">&copy; {new Date().getFullYear()} Essenza - Fragancias de Autor.</p>
@@ -158,7 +158,7 @@ function PanelAdmin({ onLogout }) {
 
   const cargarProductos = async () => {
     try {
-      const response = await fetch(`${API_URL}/api/productos`);
+      const response = await fetch('/api/productos');
       const data = await response.json();
       setProductos(data);
       return data;
@@ -182,22 +182,31 @@ function PanelAdmin({ onLogout }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    let foto = null;
+    if (imagen) {
+      try {
+        foto = await prepararFoto(imagen);
+      } catch (error) {
+        console.error('Error al leer la foto:', error);
+        alert('No se pudo leer la foto. Probá con otra en JPG, PNG o WebP.');
+        return;
+      }
+    }
+
     try {
       let response;
 
       if (editandoId) {
-        let urlImagenFinal = formData.urlImagen;
-
-        if (imagen) {
+        if (foto) {
           const formDataImagen = new FormData();
-          formDataImagen.append('imagen', imagen);
+          formDataImagen.append('imagen', foto);
           const respImagen = await adminFetch(`/api/productos/${editandoId}/imagen`, {
             method: 'POST',
             body: formDataImagen
           });
-          if (respImagen.ok) {
-            const dataImagen = await respImagen.json();
-            urlImagenFinal = dataImagen.urlImagen;
+          if (!respImagen.ok) {
+            alert(await mensajeDeError(respImagen, 'No se pudo subir la foto. Los cambios no se guardaron.'));
+            return;
           }
         }
 
@@ -214,7 +223,7 @@ function PanelAdmin({ onLogout }) {
           })
         });
       } else {
-        if (!imagen) {
+        if (!foto) {
           alert('Seleccioná una imagen para el producto');
           return;
         }
@@ -225,7 +234,7 @@ function PanelAdmin({ onLogout }) {
         data.append('descripcion', formData.descripcion);
         data.append('precio', formData.precio);
         data.append('stock', formData.stock);
-        data.append('imagen', imagen);
+        data.append('imagen', foto);
 
         response = await adminFetch(`/api/productos`, {
           method: 'POST',
@@ -391,7 +400,7 @@ function PanelAdmin({ onLogout }) {
                     )}
                     <div className="mb-3">
                       <label className="form-label small text-legible">Nombre</label>
-                      <input type="text" className="form-control campo-oscuro" name="nombre" value={formData.nombre} onChange={handleChange} required />
+                      <input type="text" className="form-control campo-oscuro" name="nombre" value={formData.nombre} onChange={handleChange} required maxLength={200} />
                     </div>
                     <div className="mb-3">
                       <label className="form-label small text-legible">Categoría</label>
@@ -402,11 +411,11 @@ function PanelAdmin({ onLogout }) {
                     </div>
                     <div className="mb-3">
                       <label className="form-label small text-legible">Descripción</label>
-                      <textarea className="form-control campo-oscuro" name="descripcion" rows="2" value={formData.descripcion} onChange={handleChange} required></textarea>
+                      <textarea className="form-control campo-oscuro" name="descripcion" rows="2" value={formData.descripcion} onChange={handleChange} required maxLength={255}></textarea>
                     </div>
                     <div className="mb-3">
                       <label className="form-label small text-legible">Precio ($)</label>
-                      <input type="number" className="form-control campo-oscuro" name="precio" value={formData.precio} onChange={handleChange} required min="0" />
+                      <input type="number" className="form-control campo-oscuro" name="precio" value={formData.precio} onChange={handleChange} required min="1" />
                     </div>
                     <div className="mb-3">
                       <label htmlFor="stock" className="form-label small text-legible">
@@ -422,7 +431,7 @@ function PanelAdmin({ onLogout }) {
                         id="imagenInput"
                         type="file"
                         className="form-control campo-oscuro"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp" // Sin image/*: así el iPhone entrega JPEG y no HEIC
                         onChange={handleFileChange}
                       />
                     </div>
@@ -579,7 +588,7 @@ function PanelAdmin({ onLogout }) {
                               </td>
                               <td className="align-middle">
                                 <small>
-                                  {pedido.detalles?.map(d => `${d.producto?.nombre} x${d.cantidad}`).join(', ') || 'Sin detalles'}
+                                  {pedido.detalles?.map(d => `${d.productoNombre} x${d.cantidad}`).join(', ') || 'Sin detalles'}
                                 </small>
                               </td>
                               <td className="align-middle">
@@ -618,36 +627,40 @@ function PanelAdmin({ onLogout }) {
   );
 }
 
-function App() {
-  const [adminAutenticado, setAdminAutenticado] = useState(haySesion);
+function Admin() {
+  const [autenticado, setAutenticado] = useState(null); // null: todavía no contestó el backend
+
+  // Al abrir el panel se pregunta al backend si la cookie trae una sesión viva.
+  useEffect(() => {
+    verificarSesion().then(setAutenticado);
+  }, []);
 
   useEffect(() => {
     const alVencer = () => {
       alert('Tu sesión venció. Volvé a ingresar.');
-      setAdminAutenticado(false);
+      setAutenticado(false);
     };
     window.addEventListener(SESION_VENCIDA, alVencer);
     return () => window.removeEventListener(SESION_VENCIDA, alVencer);
   }, []);
 
-  const handleLogin = () => setAdminAutenticado(true);
-  const handleLogout = () => {
-    cerrarSesion();
-    setAdminAutenticado(false);
+  const handleLogout = async () => {
+    await cerrarSesion();
+    setAutenticado(false);
   };
 
+  if (autenticado === null) return null;
+  return autenticado
+    ? <PanelAdmin onLogout={handleLogout} />
+    : <LoginAdmin onLogin={() => setAutenticado(true)} />;
+}
+
+function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Catalogo />} />
-        <Route
-          path="/admin"
-          element={
-            adminAutenticado
-              ? <PanelAdmin onLogout={handleLogout} />
-              : <LoginAdmin onLogin={handleLogin} />
-          }
-        />
+        <Route path="/admin" element={<Admin />} />
         <Route path="/carrito" element={<Checkout><Carrito /></Checkout>} />
         <Route path="/pago/:codigo" element={<Checkout><Pago /></Checkout>} />
       </Routes>

@@ -2,6 +2,7 @@
 @media (min-width: 992px) {
   .contenido-con-sidebar {
     margin-right: 300px;
+    transition: margin-right 0.25s ease-out;
   }
 }
 
@@ -21,6 +22,45 @@ body {
   color: var(--essenza-gold);
   font-family: var(--font-body);
   background-image: url('https://www.transparenttextures.com/patterns/black-paper.png');
+}
+
+/* El mismo papel del fondo de la página, en un tono más cálido y claro */
+.panel-carrito {
+  position: fixed;
+  right: 0;
+  z-index: 1030;
+  background-color: #211b10;
+  background-image: url('https://www.transparenttextures.com/patterns/black-paper.png');
+  animation: entra-carrito 0.25s ease-out;
+}
+
+.panel-carrito-lateral {
+  --desde: translateX(100%);
+  top: 0;
+  width: 300px;
+  height: 100%;
+  overflow-y: auto;
+  padding-top: 90px;
+  padding-bottom: 90px; /* deja libre la barra de contacto */
+  border-left: 1px solid rgba(181, 160, 114, 0.35);
+}
+
+.panel-carrito-inferior {
+  --desde: translateY(100%);
+  left: 0;
+  bottom: 0;
+  padding-top: 0.75rem;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(181, 160, 114, 0.35);
+}
+
+@keyframes entra-carrito {
+  from { transform: var(--desde); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-carrito { animation: none; }
+  .contenido-con-sidebar { transition: none; }
 }
 
 h1, h2, h3, h4,

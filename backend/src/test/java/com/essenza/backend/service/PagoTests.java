@@ -164,8 +164,9 @@ class PagoTests {
     }
 
     ResultActions avisar(String ordenId) throws Exception {
-        String firma = "ts=1742505638683,v1="
-            + firmar("id:" + ordenId.toLowerCase() + ";request-id:req-1;ts:1742505638683;");
+        String ts = Long.toString(System.currentTimeMillis());
+        String firma = "ts=" + ts + ",v1="
+            + firmar("id:" + ordenId.toLowerCase() + ";request-id:req-1;ts:" + ts + ";");
         return mvc.perform(post("/api/webhooks/mercadopago").queryParam("data.id", ordenId).queryParam("type", "order")
             .header("x-signature", firma).header("x-request-id", "req-1")
             .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"order\"}"));
@@ -267,10 +268,21 @@ class PagoTests {
         mvc.perform(post(url).header("x-request-id", "req-1").header("x-signature", "ts=1,v1=" + "0".repeat(64)))
             .andExpect(status().isUnauthorized());
         // Una firma válida de otra orden tampoco sirve
+        String ts = Long.toString(System.currentTimeMillis());
         mvc.perform(post(url).header("x-request-id", "req-1")
-            .header("x-signature", "ts=1,v1=" + firmar("id:ord2;request-id:req-1;ts:1;")))
+            .header("x-signature", "ts=" + ts + ",v1=" + firmar("id:ord2;request-id:req-1;ts:" + ts + ";")))
             .andExpect(status().isUnauthorized());
         assertEquals("PENDIENTE", estadoPago(pedido));
+    }
+
+    /** Mercado Pago documenta ts en segundos y en milisegundos, y reintenta durante días. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1704908010", "1742505638683"})
+    void aceptaAvisosFirmadosDeCualquierFecha(String ts) throws Exception {
+        var cliente = new MercadoPagoClient("http://localhost", "token", "clave-webhook", "");
+        String v1 = firmar("id:ord1;request-id:req-1;ts:" + ts + ";");
+        assertTrue(cliente.firmaValida("ts=" + ts + ",v1=" + v1, "req-1", "ORD1"));
+        assertFalse(cliente.firmaValida("ts=1" + ts + ",v1=" + v1, "req-1", "ORD1"));
     }
 
     @Test

@@ -1,10 +1,8 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-
 // Devuelve la respuesta, o lanza un Error con el mensaje para mostrarle al cliente.
 async function pedir(ruta, opciones) {
   let response;
   try {
-    response = await fetch(`${API_URL}${ruta}`, opciones);
+    response = await fetch(ruta, opciones);
   } catch (error) {
     console.error('Falló la conexión con el backend:', error);
     throw new Error('Error de conexión con el servidor.');

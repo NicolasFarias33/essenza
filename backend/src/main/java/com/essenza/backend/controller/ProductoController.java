@@ -5,13 +5,14 @@ import com.essenza.backend.model.Producto;
 import com.essenza.backend.repository.ProductoRepository;
 import com.essenza.backend.security.Publico;
 import com.essenza.backend.service.CloudinaryService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;  // ← agregá este import
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,7 +20,6 @@ import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/productos")
-@CrossOrigin(origins = "*")
 public class ProductoController {
 
     private static final String STOCK_INVALIDO = "El stock no puede ser negativo.";
@@ -38,15 +38,21 @@ public class ProductoController {
 
     @PostMapping
     public ResponseEntity<?> crearProducto(
-        @ModelAttribute Producto producto,
-        @RequestParam(value = "imagen", required = false) MultipartFile imagen) throws IOException {
+        @ModelAttribute @Valid ProductoRequest datos,
+        @RequestParam(value = "imagen", required = false) MultipartFile imagen) {
 
-        if (stockInvalido(producto.getStock())) {
+        if (stockInvalido(datos.getStock())) {
             return ResponseEntity.badRequest().body(Map.of("mensaje", STOCK_INVALIDO));
         }
+        // Se arma el producto campo por campo: el cliente nunca manda id ni urlImagen.
+        Producto producto = new Producto();
+        producto.setNombre(datos.getNombre());
+        producto.setCategoria(datos.getCategoria());
+        producto.setDescripcion(datos.getDescripcion());
+        producto.setPrecio(datos.getPrecio());
+        producto.setStock(datos.getStock());
         if (imagen != null && !imagen.isEmpty()) {
-            String url = cloudinaryService.subirImagen(imagen);
-            producto.setUrlImagen(url);
+            producto.setUrlImagen(cloudinaryService.subirImagen(imagen));
         }
 
         return ResponseEntity.ok(productoRepository.save(producto));
@@ -60,7 +66,7 @@ public class ProductoController {
     @PutMapping("/{id}")
     public ResponseEntity<?> actualizar(
         @PathVariable Long id,
-        @RequestBody ProductoRequest datosNuevos
+        @RequestBody @Valid ProductoRequest datosNuevos
     ) {
         Integer stock = datosNuevos.getStock();
         Integer visto = datosNuevos.getStockAnterior();
@@ -95,10 +101,10 @@ public class ProductoController {
     public ResponseEntity<Producto> subirImagen(
         @PathVariable Long id,
         @RequestParam MultipartFile imagen
-    ) throws IOException {
+    ) {
 
         Producto producto = productoRepository.findById(id)
-            .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese producto ya no existe."));
 
         String url = cloudinaryService.subirImagen(imagen);
         producto.setUrlImagen(url);

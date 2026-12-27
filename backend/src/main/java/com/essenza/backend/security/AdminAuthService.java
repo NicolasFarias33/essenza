@@ -13,6 +13,8 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Valida la contraseña del panel y emite tokens firmados con vencimiento.
@@ -21,19 +23,16 @@ import java.util.Base64;
 @Service
 public class AdminAuthService {
 
-    static final Duration DURACION_SESION = Duration.ofHours(8);
-    static final int MAX_FALLOS = 10;
-    private static final Duration VENTANA_FALLOS = Duration.ofMinutes(1);
+    public static final Duration DURACION_SESION = Duration.ofHours(4);
 
     private final byte[] password;
     private final SecretKeySpec claveFirma;
-
-    private int fallos;
-    private Instant inicioVentana = Instant.EPOCH;
+    /** Sesiones cerradas que todavía no vencieron. Un reinicio las olvida, pero igual vencen a las 4 horas. */
+    private final Set<String> cerradas = ConcurrentHashMap.newKeySet();
 
     public AdminAuthService(@Value("${admin.password}") String password) throws GeneralSecurityException {
-        if (password.isBlank()) {
-            throw new IllegalStateException("Falta configurar la variable ADMIN_PASSWORD");
+        if (password == null || password.length() < 12) {
+            throw new IllegalStateException("Falta configurar la variable ADMIN_PASSWORD (mínimo 12 caracteres)");
         }
         this.password = password.getBytes(StandardCharsets.UTF_8);
         byte[] clave = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
@@ -43,23 +42,8 @@ public class AdminAuthService {
         this.claveFirma = new SecretKeySpec(clave, "HmacSHA256");
     }
 
-    /** Límite global de intentos fallidos, para frenar la prueba masiva de contraseñas. */
-    public synchronized boolean demasiadosIntentos() {
-        if (Instant.now().isAfter(inicioVentana.plus(VENTANA_FALLOS))) {
-            fallos = 0;
-        }
-        return fallos >= MAX_FALLOS;
-    }
-
-    public synchronized boolean passwordCorrecta(String intento) {
-        if (intento != null && MessageDigest.isEqual(password, intento.getBytes(StandardCharsets.UTF_8))) {
-            return true;
-        }
-        if (fallos == 0) {
-            inicioVentana = Instant.now();
-        }
-        fallos++;
-        return false;
+    public boolean passwordCorrecta(String intento) {
+        return intento != null && MessageDigest.isEqual(password, intento.getBytes(StandardCharsets.UTF_8));
     }
 
     public String crearToken() {
@@ -84,7 +68,19 @@ public class AdminAuthService {
         if (!MessageDigest.isEqual(firmar(vence).getBytes(StandardCharsets.UTF_8), firma)) {
             return false;
         }
-        return Instant.now().getEpochSecond() < Long.parseLong(vence);
+        return !vencido(token) && !cerradas.contains(token);
+    }
+
+    /** Desde acá el token no sirve más, aunque alguien se haya quedado con una copia. */
+    public void cerrarSesion(String token) {
+        if (tokenValido(token)) {
+            cerradas.removeIf(AdminAuthService::vencido);
+            cerradas.add(token);
+        }
+    }
+
+    private static boolean vencido(String token) {
+        return Instant.now().getEpochSecond() >= Long.parseLong(token.substring(0, token.indexOf('.')));
     }
 
     private String firmar(String datos) {

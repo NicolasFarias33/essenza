@@ -1,15 +1,32 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-const TOKEN_KEY = 'essenza_admin_token';
-
 export const SESION_VENCIDA = 'essenza:sesion-vencida';
 
-export const haySesion = () => sessionStorage.getItem(TOKEN_KEY) !== null;
-export const cerrarSesion = () => sessionStorage.removeItem(TOKEN_KEY);
+// La sesión vive en una cookie HttpOnly que el backend fija al iniciar sesión:
+// el JavaScript no puede leerla ni guardarla en storage.
+
+// true si la cookie que trajo el navegador sigue siendo una sesión válida.
+export async function verificarSesion() {
+  try {
+    const response = await fetch('/api/admin/sesion');
+    return response.ok;
+  } catch (error) {
+    console.error('Error al verificar la sesión:', error);
+    return false;
+  }
+}
+
+export async function cerrarSesion() {
+  try {
+    await fetch('/api/admin/logout', { method: 'POST' });
+  } catch (error) {
+    // Aunque falle el pedido de logout, la sesión local ya se da por cerrada.
+    console.error('Error al cerrar sesión:', error);
+  }
+}
 
 // Devuelve null si pudo entrar, o el mensaje de error para mostrar.
 export async function iniciarSesion(password) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/login`, {
+    const response = await fetch('/api/admin/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password })
@@ -17,8 +34,6 @@ export async function iniciarSesion(password) {
     if (response.status === 401) return 'Contraseña incorrecta';
     if (response.status === 429) return 'Demasiados intentos. Esperá un minuto y probá de nuevo.';
     if (!response.ok) return 'No se pudo iniciar sesión. Intentá de nuevo.';
-    const { token } = await response.json();
-    sessionStorage.setItem(TOKEN_KEY, token);
     return null;
   } catch (error) {
     console.error('Error al iniciar sesión:', error);
@@ -26,11 +41,12 @@ export async function iniciarSesion(password) {
   }
 }
 
-// fetch para las operaciones de administración: agrega el token de la sesión.
+// fetch para las operaciones de administración: la sesión viaja en la cookie HttpOnly.
+// El header anti-CSRF va después del spread para que ningún llamada lo pueda quitar.
 export async function adminFetch(ruta, opciones = {}) {
-  const response = await fetch(`${API_URL}${ruta}`, {
+  const response = await fetch(ruta, {
     ...opciones,
-    headers: { ...opciones.headers, Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY)}` }
+    headers: { ...opciones.headers, 'X-Essenza-Admin': '1' }
   });
   if (response.status === 401) {
     cerrarSesion();

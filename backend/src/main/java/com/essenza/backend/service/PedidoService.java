@@ -10,10 +10,14 @@ import com.essenza.backend.model.Producto;
 import com.essenza.backend.repository.ClienteRepository;
 import com.essenza.backend.repository.PedidoRepository;
 import com.essenza.backend.repository.ProductoRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +26,8 @@ import java.util.regex.Pattern;
 
 @Service
 public class PedidoService {
+
+    private static final Logger log = LoggerFactory.getLogger(PedidoService.class);
 
     static final String RETIRO = "RETIRO_LOCAL";
     static final String ENVIO = "ENVIO_DOMICILIO";
@@ -96,6 +102,8 @@ public class PedidoService {
         pedido.setStockDescontado(true);
 
         Pedido guardado = pedidoRepository.save(pedido);
+        log.info("Pedido {} creado: total {}, medio de pago {}",
+            guardado.getId(), guardado.getTotal(), guardado.getMedioPago());
         if (!pagoOnline) {
             eventos.publishEvent(PedidoCreado.de(guardado));
         }
@@ -123,14 +131,17 @@ public class PedidoService {
     }
 
     private Cliente registrarCliente(Pedido pedido) {
-        Cliente cliente = clienteRepository.findByEmail(pedido.getClienteEmail()).orElseGet(Cliente::new);
-        cliente.setEmail(pedido.getClienteEmail());
-        cliente.setNombre(pedido.getClienteNombre());
-        cliente.setTelefono(pedido.getClienteTelefono());
-        if (pedido.getDomicilioEnvio() != null) {
-            cliente.setDomicilio(pedido.getDomicilioEnvio());
-        }
-        return clienteRepository.save(cliente);
+        // Si el cliente ya existe, se deja como está: cada compra no pisa sus datos anteriores.
+        return clienteRepository.findByEmail(pedido.getClienteEmail()).orElseGet(() -> {
+            Cliente nuevo = new Cliente();
+            nuevo.setEmail(pedido.getClienteEmail());
+            nuevo.setNombre(pedido.getClienteNombre());
+            nuevo.setTelefono(pedido.getClienteTelefono());
+            if (pedido.getDomicilioEnvio() != null) {
+                nuevo.setDomicilio(pedido.getDomicilioEnvio());
+            }
+            return clienteRepository.save(nuevo);
+        });
     }
 
     private static String limpiar(String valor) {
@@ -152,13 +163,13 @@ public class PedidoService {
         boolean cancela = "CANCELADO".equals(nuevoEstado);
         exigir(cancela || "ENTREGADO".equals(nuevoEstado), "Ese estado no existe.");
         Pedido pedido = pedidoRepository.findById(pedidoId)
-            .orElseThrow(() -> new RuntimeException("Pedido no encontrado"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ese pedido no existe."));
         String yaResuelto = "Este pedido ya se entregó o se canceló.";
         exigir("PENDIENTE".equals(pedido.getEstado()), yaResuelto);
         if (cancela) {
             pagos.cerrar(pedido);
         }
-        return transaccion.execute(t -> {
+        Pedido actualizado = transaccion.execute(t -> {
             exigir(pedidoRepository.cambiarEstado(pedidoId, nuevoEstado) == 1, yaResuelto);
             if (cancela) {
                 stock.reponer(pedidoId);
@@ -168,5 +179,7 @@ public class PedidoService {
             }
             return pedidoRepository.findById(pedidoId).orElseThrow();
         });
+        log.info("Pedido {}: nuevo estado {}", pedidoId, nuevoEstado);
+        return actualizado;
     }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { crearPedido, iniciarPago, obtenerMedios } from '../api/pagos';
 import { avisoDeStock, llegoAlTope, superaElStock } from '../stock';
@@ -105,12 +105,7 @@ export default function PantallaCarrito() {
           <br />
           Te enviamos los detalles a {pedidoConfirmado.clienteEmail}. Si no lo ves, revisá el correo no deseado.
         </p>
-        <button 
-          onClick={() => setPedidoConfirmado(null)} 
-          className="btn btn-gold rounded-pill px-4"
-        >
-          Volver al catálogo
-        </button>
+        <Link to="/" className="btn btn-gold rounded-pill px-4 align-self-center">Volver al catálogo</Link>
       </div>
     );
   }

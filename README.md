@@ -62,6 +62,12 @@ flowchart LR
 - **Los endpoints son privados por defecto.** Los públicos se marcan uno por uno con `@Publico`, así que olvidarse
   la anotación cierra el acceso en vez de abrirlo.
   Ver [security](backend/src/main/java/com/essenza/backend/security).
+- **La sesión del panel está fuera del alcance de JavaScript.** Viaja en una cookie `HttpOnly` y `SameSite=Strict`, y
+  cada cambio exige un header propio contra CSRF. La web y la API comparten dominio, así que la cookie funciona también
+  en Safari, que bloquea las de terceros.
+- **Los límites por IP no le creen al cliente.** `X-Forwarded-For` se puede inventar: solo se usa si el pedido prueba
+  que pasó por el proxy de la web.
+  Ver [IpCliente](backend/src/main/java/com/essenza/backend/security/IpCliente.java).
 
 ## Probarla en tu computadora
 
@@ -90,14 +96,18 @@ Requiere **Java 17** o posterior y **Node.js 22.12** o posterior.
    npm run dev
    ```
 
-3. Abrir <http://localhost:5173>. El panel está en <http://localhost:5173/admin>, con la contraseña `demo`.
+3. Abrir <http://localhost:5173>. El panel está en <http://localhost:5173/admin>, con la contraseña
+   `demostracion`.
 
 En este modo no se cobra online, no se envían mails y no se pueden subir fotos. Los datos se borran al cerrarlo.
 
 ### Con servicios reales
 
 Copiar `.env.example` como `.env`, completarlo con una base PostgreSQL y las claves de cada servicio, y levantar el
-backend con `./mvnw spring-boot:run`. En el frontend, `VITE_API_URL` es la dirección del backend.
+backend con `./mvnw spring-boot:run`. El frontend le reenvía `/api` a `http://localhost:8080`.
+
+Para publicarla, `frontend/vercel.json` reenvía `/api` al backend. Necesita dos variables en Vercel: `VITE_API_URL`, con
+la dirección del backend, y `PROXY_SECRET`, con la misma clave que en el backend.
 
 ## Pruebas
 
@@ -106,7 +116,7 @@ cd backend
 ./mvnw test
 ```
 
-Son 63 pruebas de pedidos, pagos, stock y acceso al panel. Entre otros casos, cubren avisos falsos o repetidos,
+Son 87 pruebas de pedidos, pagos, stock y acceso al panel. Entre otros casos, cubren avisos falsos o repetidos,
 pagos que llegan tarde y dos clientes comprando la última unidad al mismo tiempo.
 
 ## Estado

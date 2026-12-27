@@ -119,7 +119,8 @@ class PedidoTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.domicilioEnvio").isEmpty());
         assertEquals(1, clientes.count());
         var cliente = clientes.findByEmail("beto@mail.com").orElseThrow();
-        assertEquals("Beto Ruiz", cliente.getNombre());
+        // El cliente ya existía: sus datos de la primera compra no se pisan
+        assertEquals("Beto", cliente.getNombre());
         assertEquals("Colón 123", cliente.getDomicilio());
         assertEquals(List.of("Beto", "Beto Ruiz"),
             pedidos.findAll().stream().map(p -> p.getClienteNombre()).sorted().toList());
