@@ -117,5 +117,4 @@ credenciales reales.
 
 ## Autores
 
-Desarrollada por [Nicolás Farias](https://github.com/NicolasFarias33), con aportes de Facundo
-Mourelle.
+Desarrollada por [Nicolás Farias](https://github.com/NicolasFarias33).
